@@ -365,12 +365,12 @@ export const cardStyles = css`
   .n-hint { position: absolute; bottom: 1.6em; font-size: .8em; color: #3A3E49; letter-spacing: .06em; }
 
   /* Feedback: a small blue bubble in the bottom-right corner, over the content. */
-  .has-fab .body { padding-bottom: 4.4em; } /* room for the bubble, so nothing hides behind it */
-  .fab-fb { position: fixed; right: 1.1em; bottom: .9em; z-index: 10; width: 3em; height: 3em; border-radius: 50%; border: 0; padding: 0;
-    display: flex; align-items: center; justify-content: center; background: #2F72C0; color: #fff; cursor: pointer;
-    box-shadow: 0 .3em .9em rgba(47, 114, 192, .38), 0 .1em .25em rgba(0, 0, 0, .12); -webkit-tap-highlight-color: transparent; }
-  .fab-fb svg { width: 1.45em; height: 1.45em; }
-  .fab-fb:active { transform: scale(.94); }
+  /* Feedback: a small blue bubble at the end of the calendar pills. */
+  .fb { width: 2.3em; height: 2.3em; border-radius: 50%; border: 0; padding: 0; flex: none; display: flex; align-items: center;
+    justify-content: center; background: #2F72C0; color: #fff; cursor: pointer; margin-left: .5em;
+    box-shadow: 0 .15em .45em rgba(47, 114, 192, .35); -webkit-tap-highlight-color: transparent; }
+  .fb svg { width: 1.25em; height: 1.25em; }
+  .fb:active { transform: scale(.94); }
   .toast { position: fixed; left: 50%; bottom: 1.6em; transform: translate(-50%, 180%); opacity: 0; background: #2B2D35; color: #fff;
     padding: .85em 1.4em; border-radius: 999px; font-weight: 800; transition: transform .25s ease, opacity .25s; z-index: 30;
     white-space: nowrap; pointer-events: none; }

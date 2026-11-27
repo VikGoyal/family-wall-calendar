@@ -21,6 +21,8 @@ export function renderHeader(ctx) {
       ${errors.length ? html`<span class="warn" title="Couldn't load: ${errors.join(', ')}">${ICON.warn}${errors.join(', ')} not loading</span>` : nothing}
       <div class="pills">${ctx.cals.map((c) => html`<button class="pill ${hidden.has(c.i) ? 'off' : ''}" style="background:${c.bg}"
           aria-pressed=${!hidden.has(c.i)} @click=${() => on.toggle(c.i)}><i style="background:${c.ink}"></i>${c.name}</button>`)}</div>
+      ${cfg.feedback ? html`<button class="fb" aria-label="Send feedback" title="Report a problem or suggest an idea"
+          @click=${on.openFeedback}>${ICON.feedback}</button>` : nothing}
     </div>
     <div class="r">
       ${chores ? html`<div class="period serif">Chores <span class="psub">${fmtLong(ctx.now)}</span></div>` : html`
