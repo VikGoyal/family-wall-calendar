@@ -163,14 +163,17 @@ footer .wrap { display: flex; gap: 20px; flex-wrap: wrap; justify-content: space
   .stats { grid-template-columns: repeat(2, 1fr); }
   .demo, .demo.flip { grid-template-columns: 1fr; gap: 28px; }
   .demo.flip .txt { order: 0; }
-  .docs { grid-template-columns: 1fr; }
+  .docs { grid-template-columns: minmax(0, 1fr); }
   .toc { display: none; }
   .kv { grid-template-columns: 1fr 1fr; }
 }
 @media (max-width: 620px) {
   body { font-size: 16px; }
   .grid3, .gallery, .why, .stats, .kv { grid-template-columns: 1fr; }
-  .nav a.l.hide-sm { display: none; }
+  .nav a.l.hide-sm, .nav a.l .hide-sm { display: none; }
+  .nav .wrap { gap: 16px; }
+  .brand { white-space: nowrap; font-size: 20px; }
+  .nav a.l { white-space: nowrap; }
   .hero { padding-top: 44px; }
   .tablet { padding: 8px; border-radius: 16px; }
   .tablet img { border-radius: 9px; }
