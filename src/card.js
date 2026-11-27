@@ -25,6 +25,7 @@ import { mealsByDate, recentDishes } from './meals.js';
 import { choreOrder, movePayload, tickPatch, toChore, untickPatch } from './chores.js';
 import { CalendarStore } from './store.js';
 import { ACCENT, cardStyles, shared } from './styles.js';
+import { ICON } from './icons.js';
 import { renderBanners, renderHeader } from './views/header.js';
 import { renderMonth } from './views/month.js';
 import { renderWeek } from './views/week.js';
@@ -780,6 +781,8 @@ class FamilyWallCalendar extends LitElement {
         ${renderHeader(ctx)}
         ${renderBanners(this._banners())}
         <div class="body">${body}</div>
+        ${this._cfg.feedback ? html`<button class="fab-fb" aria-label="Send feedback" title="Report a problem or suggest an idea"
+            @click=${ctx.on.openFeedback}>${ICON.feedback}</button>` : nothing}
       </div>
       ${this._renderModal(ctx)}
       <div class="toast ${this._toast ? 'show' : ''}" role="status">${this._toast || ''}</div>`;
