@@ -777,7 +777,7 @@ class FamilyWallCalendar extends LitElement {
     }
     const body = { month: renderMonth, week: renderWeek, day: renderDay, chores: renderChores }[this._view](ctx);
     return html`
-      <div class="app">
+      <div class="app ${this._cfg.feedback ? 'has-fab' : ''}">
         ${renderHeader(ctx)}
         ${renderBanners(this._banners())}
         <div class="body">${body}</div>

@@ -365,7 +365,8 @@ export const cardStyles = css`
   .n-hint { position: absolute; bottom: 1.6em; font-size: .8em; color: #3A3E49; letter-spacing: .06em; }
 
   /* Feedback: a small blue bubble in the bottom-right corner, over the content. */
-  .fab-fb { position: fixed; right: 1.1em; bottom: 1.1em; z-index: 10; width: 3em; height: 3em; border-radius: 50%; border: 0; padding: 0;
+  .has-fab .body { padding-bottom: 4.4em; } /* room for the bubble, so nothing hides behind it */
+  .fab-fb { position: fixed; right: 1.1em; bottom: .9em; z-index: 10; width: 3em; height: 3em; border-radius: 50%; border: 0; padding: 0;
     display: flex; align-items: center; justify-content: center; background: #2F72C0; color: #fff; cursor: pointer;
     box-shadow: 0 .3em .9em rgba(47, 114, 192, .38), 0 .1em .25em rgba(0, 0, 0, .12); -webkit-tap-highlight-color: transparent; }
   .fab-fb svg { width: 1.45em; height: 1.45em; }
