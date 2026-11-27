@@ -1,0 +1,203 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Family calendar — dev harness</title>
+<style>html,body{margin:0;background:#fff}</style>
+</head><body>
+<!--
+  Dev harness: the built card with a fake `hass`. Serve it with
+  `tools/devtool.py serve` and open /dev/index.html. Query options:
+    view=day|week|month   open=add|day|event|edit|picker   change=<JSON form patch, saves the edit>   focus=<person index>   title=<text for add form>   place=<text typed in Where (real lookup)>   night=1 (force the night screen)   fully=1 (fake Fully brightness API)   wake=1 (tap, then idle again)   still=1 (no weather animation)
+    open=chore&li=N[&uid=..] (chore form)   tick=<title prefixes, comma list>   who=<comma list of person indexes to tap>   date=YYYY-MM-DD   q=<event title text>
+    type=<text typed in picker>   pick=<text typed and submitted in picker>
+    morning=1 (force the morning briefing)   open=meal[&date=..][&new=1] (dinner form)
+    drag=<chore title prefix>:<column index> (press-and-hold by touch, drag over that column)   drop=1 (and let go)
+    save=1 (fill and submit the add form)   offline=1   data=<script setting window.FAKE, or an .mjs whose default export returns the data>
+    config=<URL of a card config JSON> (instead of dev/config.json, the demo family)
+-->
+<script type="module">
+import { makeFixtures } from './fixtures.js';
+import '../dist/card.js'; // built by `npm run build` (devtool.py shot builds first)
+
+const P = new URLSearchParams(location.search);
+window.WS_LOG = [];
+
+async function loadData() {
+  if (!P.get('data')) return makeFixtures();
+  if (P.get('data').endsWith('.mjs')) return (await import(P.get('data'))).default();
+  await new Promise((ok, bad) => { const s = document.createElement('script'); s.src = P.get('data'); s.onload = ok; s.onerror = bad; document.head.appendChild(s); });
+  return window.FAKE;
+}
+
+const data = await loadData();
+const cardConfig = P.get('config')
+  ? { ...(await (await fetch(P.get('config'))).json()), fonts_base: '../fonts/' }
+  : { ...(await (await fetch('./config.json')).json()), fonts_base: '../fonts/' };
+if (P.get('fully')) {
+  // Stand-in for Fully Kiosk's JavaScript Interface, to test brightness control.
+  let level = 180;
+  window.fully = { getScreenBrightness: () => level, setScreenBrightness: (v) => { level = v; console.log('FULLY brightness ' + v); } };
+}
+if (P.get('night')) cardConfig.night = { start: '00:00', end: '23:59', wake_minutes: 2, brightness: 10 };
+
+const overlaps = (x, s, e) => new Date(x.start.dateTime || `${x.start.date}T00:00`) < e && new Date(x.end.dateTime || `${x.end.date}T00:00`) > s;
+const hass = {
+  states: data.states,
+  config: { time_zone: Intl.DateTimeFormat().resolvedOptions().timeZone },
+  connected: P.get('offline') !== '1',
+  callApi(method, path) {
+    const m = path.match(/calendars\/([^?]+)\?start=([^&]+)&end=(.+)/);
+    const s = new Date(decodeURIComponent(m[2])), e = new Date(decodeURIComponent(m[3]));
+    return Promise.resolve(structuredClone((data.events[m[1]] || []).filter((x) => overlaps(x, s, e))));
+  },
+  async callWS(msg) {
+    window.WS_LOG.push(msg);
+    console.log('WS', JSON.stringify(msg));
+    if (msg.type === 'calendar/event/create') {
+      const ev = msg.event, allDay = !ev.dtstart.includes('T');
+      data.events[msg.entity_id].push({ uid: `new-${Date.now()}`, summary: ev.summary, location: ev.location, description: ev.description, rrule: ev.rrule,
+        start: allDay ? { date: ev.dtstart } : { dateTime: new Date(ev.dtstart).toISOString() },
+        end: allDay ? { date: ev.dtend } : { dateTime: new Date(ev.dtend).toISOString() } });
+    }
+    if (msg.type === 'calendar/event/delete') {
+      data.events[msg.entity_id] = data.events[msg.entity_id].filter((x) => x.uid !== msg.uid);
+    }
+    return null;
+  },
+};
+
+// To-do lists: live subscription + services, like HA's todo integration.
+const todos = data.todos || {};
+const todoSubs = {};
+const pushTodo = (e) => (todoSubs[e] || []).forEach((cb) => cb({ items: structuredClone(todos[e] || []) }));
+hass.connection = {
+  subscribeMessage(cb, msg) {
+    const e = msg.entity_id;
+    (todoSubs[e] = todoSubs[e] || []).push(cb);
+    setTimeout(() => cb({ items: structuredClone(todos[e] || []) }), 0);
+    return Promise.resolve(() => { todoSubs[e] = todoSubs[e].filter((x) => x !== cb); });
+  },
+};
+hass.callService = async (domain, service, d, target) => {
+  window.WS_LOG.push({ domain, service, data: d, target });
+  console.log('SVC', JSON.stringify({ service, data: d, target }));
+  if (domain !== 'todo') return;
+  const e = target.entity_id;
+  const list = (todos[e] = todos[e] || []);
+  if (service === 'add_item') list.push({ uid: `new-${Math.random()}`, summary: d.item, status: 'needs_action', due: d.due_date, description: d.description });
+  if (service === 'update_item') {
+    const it = list.find((x) => x.uid === d.item || x.summary === d.item);
+    if (d.rename) it.summary = d.rename;
+    for (const [k, f] of [['status', 'status'], ['due_date', 'due'], ['description', 'description']]) if (k in d) it[f] = d[k];
+  }
+  if (service === 'remove_item') todos[e] = list.filter((x) => x.uid !== d.item);
+  pushTodo(e);
+};
+
+const card = document.createElement('family-wall-calendar');
+card.setConfig(cardConfig);
+card.hass = hass;
+document.body.appendChild(card);
+window.card = card;
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+await wait(150);
+if (P.get('view')) card._setView(P.get('view'));
+if (P.get('still')) card.setAttribute('still', '');
+if (P.get('night')) { card._lastTouch = 0; card._tick(); await wait(300); }
+if (P.get('focus')) card._context().on.focusPerson(Number(P.get('focus')));
+await wait(150);
+const ctx = () => card._context();
+const open = P.get('open');
+if (open === 'add') {
+  ctx().on.add(P.get('date') || undefined);
+  if (P.get('title') || P.get('who') || P.get('place')) {
+    await card.updateComplete;
+    const dlg = card.renderRoot.querySelector('gfc-add-event');
+    await dlg.updateComplete;
+    if (P.get('title')) dlg._typeTitle(P.get('title'));
+    if (P.get('place')) {
+      await dlg.updateComplete;
+      const pi = dlg.renderRoot.querySelector('gfc-place-input');
+      const inp = pi.renderRoot.querySelector('input');
+      inp.value = P.get('place');
+      inp.dispatchEvent(new Event('input'));
+      inp.focus();
+    }
+    for (const i of (P.get('who') || '').split(',').filter(Boolean)) { await dlg.updateComplete; dlg._toggleWho(Number(i), dlg._matcher ? dlg._matcher(dlg._f.title) : []); }
+  }
+}
+if (open === 'day') ctx().on.openDay(P.get('date'));
+if (open === 'edit') {
+  const e = card._store.eventsIn(new Date(2000, 0, 1), new Date(2100, 0, 1)).find((x) => x.summary.includes(P.get('q')));
+  ctx().on.editEvent(e);
+  if (P.get('change')) {
+    await card.updateComplete;
+    const dlg = card.renderRoot.querySelector('gfc-add-event');
+    await dlg.updateComplete;
+    dlg._set(JSON.parse(P.get('change')));
+    await dlg._submit();
+    console.log('WSLOG ' + JSON.stringify(window.WS_LOG));
+  }
+}
+if (P.get('morning')) { card._morningOn = true; }
+if (open === 'meal') {
+  await wait(100);
+  const key = P.get('date') || ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date());
+  const m = (card._meals()?.byDate.get(key) || [])[0];
+  ctx().on.openMeal(key, P.get('new') ? undefined : m && m.uid);
+}
+if (open === 'chore') {
+  ctx().on[P.get('uid') ? 'editChore' : 'addChore'](Number(P.get('li') || 0), { uid: P.get('uid') });
+}
+if (P.get('tick')) {
+  await wait(100);
+  for (const name of P.get('tick').split(',')) {
+    for (const [i] of card._cfg.chores.entries()) {
+      const c = (card._choresFor(i) || []).find((x) => x.summary.startsWith(name));
+      if (c) await card._toggleChore(i, c);
+    }
+  }
+  await wait(50);
+}
+if (P.get('drag')) {
+  await wait(100);
+  const [name, to] = P.get('drag').split(':');
+  const el = [...card.renderRoot.querySelectorAll('.chore')].find((x) => x.querySelector('.ct').textContent.startsWith(name));
+  const r = el.getBoundingClientRect();
+  const pe = (type, x, y) => new PointerEvent(type, { bubbles: true, composed: true, pointerId: 7, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y });
+  el.dispatchEvent(pe('pointerdown', r.left + 60, r.top + 20));
+  await wait(450); // hold
+  const col = card.renderRoot.querySelector(`.clist[data-li="${to}"]`).getBoundingClientRect();
+  for (let k = 1; k <= 5; k++) window.dispatchEvent(pe('pointermove', r.left + 60 + (col.left + 80 - r.left - 60) * k / 5, r.top + 20 + (col.top + 300 - r.top - 20) * k / 5));
+  await card.updateComplete;
+  if (P.get('drop')) { window.dispatchEvent(pe('pointerup', col.left + 80, col.top + 300)); await wait(150); }
+}
+if (open === 'picker') {
+  ctx().on.openPicker();
+  await card.updateComplete;
+  const pk = card.renderRoot.querySelector('gfc-month-picker');
+  await pk.updateComplete;
+  if (P.get('type')) { pk._text = P.get('type'); }
+  if (P.get('pick')) { pk._text = P.get('pick'); await pk.updateComplete; pk._submitText(); }
+}
+if (open === 'event') {
+  const e = card._store.eventsIn(new Date(2000, 0, 1), new Date(2100, 0, 1)).find((x) => x.summary.includes(P.get('q')));
+  ctx().on.openEvent(e.id);
+}
+if (P.get('save')) {
+  await card.updateComplete;
+  const dlg = card.renderRoot.querySelector('gfc-add-event');
+  await dlg.updateComplete;
+  dlg._set({ title: 'Piano recital' });
+  await dlg._submit();
+}
+if (P.get('wake')) {
+  card.renderRoot.querySelector('.night').click();
+  await card.updateComplete;
+  console.log('AFTER WAKE night=' + card._nightOn + ' calendarShown=' + !!card.renderRoot.querySelector('.mgrid'));
+  card._lastTouch = 0; card._tick(); await card.updateComplete;
+  console.log('AFTER IDLE night=' + card._nightOn);
+}
+document.title = 'READY';
+</script>
+</body></html>

@@ -1,0 +1,95 @@
+{
+  "type": "custom:family-wall-calendar",
+  "title": "Chaos Organizer",
+  "first_day": 1,
+  "default_view": "month",
+  "weather": "weather.forecast_home",
+  "forecast": "sensor.weather_forecast_daily",
+  "idle_reset_minutes": 3,
+  "refresh_minutes": 5,
+  "fullscreen": true,
+  "calendars": [
+    {
+      "entity": "calendar.parents_calendar",
+      "name": "Parents",
+      "bg": "#E9E4FB",
+      "ink": "#6B55C7"
+    },
+    {
+      "entity": "calendar.kids_events",
+      "name": "Kids",
+      "bg": "#FFE2D3",
+      "ink": "#D9693A"
+    },
+    {
+      "entity": "calendar.district",
+      "name": "School",
+      "bg": "#D7F1E4",
+      "ink": "#2F8F68"
+    },
+    {
+      "entity": "calendar.birthdays",
+      "name": "Birthdays",
+      "bg": "#FCDFEA",
+      "ink": "#C9497A"
+    },
+    {
+      "entity": "calendar.holidays_in_united_states",
+      "name": "Holidays",
+      "bg": "#FFF0C4",
+      "ink": "#B08415"
+    }
+  ],
+  "people": [
+    {
+      "name": "Leo",
+      "avatar": "boy",
+      "bg": "#DBEAFB",
+      "ink": "#2F72C0",
+      "calendar": "calendar.kids_events"
+    },
+    {
+      "name": "Maya",
+      "avatar": "girl",
+      "bg": "#F9DDEE",
+      "ink": "#B83C8C",
+      "calendar": "calendar.kids_events"
+    }
+  ],
+  "meals": {
+    "todo": "todo.meal_plan",
+    "shopping": [
+      "todo.grocery_store",
+      "todo.indian_grocery",
+      "todo.costco",
+      "todo.trader_joes"
+    ]
+  },
+  "chores": [
+    {
+      "name": "Up for grabs",
+      "todo": "todo.up_for_grabs",
+      "pool": true
+    },
+    {
+      "name": "Sam",
+      "todo": "todo.sam_chores",
+      "bg": "#DDF1F4",
+      "ink": "#2A8A99",
+      "avatar": "man"
+    },
+    {
+      "name": "Priya",
+      "todo": "todo.priya_chores",
+      "bg": "#FBE8D6",
+      "ink": "#B8732E",
+      "avatar": "woman"
+    }
+  ],
+  "night": {
+    "start": "21:30",
+    "end": "06:30",
+    "wake_minutes": 2,
+    "brightness": 10
+  }
+}

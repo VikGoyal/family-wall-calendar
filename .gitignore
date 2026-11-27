@@ -1,0 +1,14 @@
+node_modules/
+dist/
+
+# Our own home install: Pi address, SSH deploy, real calendars and avatar art.
+# Never commit these.
+dashboard.json
+private/
+legacy/
+HOME.md
+SHARING_PLAN.md
+tools/deploy.sh
+tools/ha_admin.py
+tools/ha_shot.py
+__pycache__/

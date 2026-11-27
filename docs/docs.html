@@ -1,0 +1,637 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chaos Organizer Docs</title>
+<meta name="description" content="Technical documentation for Chaos Organizer: stack, architecture, data model, algorithms and deployment of a Home Assistant family calendar card.">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='3' y='5' width='26' height='24' rx='6' fill='%235B5FC7'/%3E%3Crect x='3' y='5' width='26' height='8' rx='4' fill='%234246A8'/%3E%3Ccircle cx='11' cy='20' r='2.4' fill='%23FFE2D3'/%3E%3Ccircle cx='17' cy='20' r='2.4' fill='%23D7F1E4'/%3E%3Ccircle cx='23' cy='20' r='2.4' fill='%23FFF0C4'/%3E%3C/svg%3E">
+</head>
+<body>
+
+<nav class="nav scrolled">
+  <div class="wrap">
+    <a class="brand" href="index.html">
+      <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><rect x="3" y="5" width="26" height="24" rx="6" fill="#5B5FC7"/><rect x="3" y="5" width="26" height="8" rx="4" fill="#4246A8"/><circle cx="11" cy="20" r="2.4" fill="#FFE2D3"/><circle cx="17" cy="20" r="2.4" fill="#D7F1E4"/><circle cx="23" cy="20" r="2.4" fill="#FFF0C4"/></svg>
+      Chaos Organizer
+    </a>
+    <div class="sp"></div>
+    <a class="l hide-sm" href="index.html#features">Features</a>
+    <a class="l hide-sm" href="index.html#demos">Demos</a>
+    <a class="l on" href="docs.html">How it's built</a>
+    <a class="l" href="https://github.com/VikGoyal/family-wall-calendar"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style="vertical-align:-3px;margin-right:6px"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span class="hide-sm">GitHub</span></a>
+  </div>
+</nav>
+
+<div class="wrap docs">
+  <aside class="toc" id="toc">
+    <b>On this page</b>
+    <a href="#overview">Overview</a>
+    <a href="#stack">Stack</a>
+    <a href="#architecture">Architecture</a>
+    <a class="sub" href="#modules">Source layout</a>
+    <a class="sub" href="#lifecycle">Card lifecycle</a>
+    <a href="#ha">Home Assistant contract</a>
+    <a href="#events">Calendar events</a>
+    <a class="sub" href="#store">Month cache</a>
+    <a class="sub" href="#layout">Month grid layout</a>
+    <a class="sub" href="#writes">Adding and editing</a>
+    <a href="#people">People and avatars</a>
+    <a href="#quickadd">Quick add parser</a>
+    <a href="#chores">Chores</a>
+    <a class="sub" href="#drag">Drag and drop</a>
+    <a href="#meals">Dinner and shopping</a>
+    <a href="#screens">Morning and night</a>
+    <a href="#weather">Weather</a>
+    <a href="#places">Address suggestions</a>
+    <a href="#config">Configuration</a>
+    <a href="#design">Visual design</a>
+    <a href="#dev">Development and testing</a>
+    <a href="#install">Install it</a>
+    <a href="#deploy">Deployment</a>
+    <a href="#recreate">Build your own</a>
+    <a href="#limits">Limits and next steps</a>
+  </aside>
+
+  <main class="doc">
+    <div class="eyebrow">Technical documentation</div>
+    <h1>How Chaos Organizer is built</h1>
+    <p class="lede">Everything a developer needs to understand it, or rebuild it: the stack, the architecture, the exact Home Assistant
+      APIs it uses, the data formats, the main algorithms, and how it's tested and deployed.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="overview">Overview</h2>
+    <p>Chaos Organizer is a single <strong>Home Assistant custom Lovelace card</strong>: one JavaScript module that registers a custom
+      element. It's placed alone on a dashboard in <em>panel</em> mode and covers the whole screen. A wall tablet opens that dashboard in a
+      kiosk browser and leaves it there all day.</p>
+    <p>It has <strong>no backend of its own</strong>. All data lives in Home Assistant (HA) and the services HA already connects to:</p>
+    <ul>
+      <li><strong>Events</strong>: HA <code>calendar.*</code> entities, which for us come from the Google Calendar integration.</li>
+      <li><strong>Chores and dinners</strong>: HA <code>todo.*</code> entities from the Local To-do integration. Extra data such as repeats is stored as readable lines in each item's notes.</li>
+      <li><strong>Shopping</strong>: any <code>todo.*</code> list. For us that's the Bring! integration's store lists.</li>
+      <li><strong>Weather</strong>: a <code>weather.*</code> entity plus a template sensor that holds the daily forecast.</li>
+    </ul>
+    <p>The card talks to HA only through the <code>hass</code> object HA gives every card. It never stores a token, and it runs entirely in the
+      browser. The one exception is address suggestions, which the browser fetches from a geocoding service (see <a href="#places">Address suggestions</a>).</p>
+    <div class="kv">
+      <div><b>Code</b>~4,000 lines of ES modules</div>
+      <div><b>Bundle</b>148 KB minified, one file</div>
+      <div><b>Tests</b>103 unit tests (node:test)</div>
+      <div><b>Runtime deps</b>Lit 3.3.3 only</div>
+      <div><b>Build</b>esbuild 0.28.2, target ES2020</div>
+      <div><b>Device</b>Fire tablet + Fully Kiosk</div>
+    </div>
+
+    <!-- ============================================================ -->
+    <h2 id="stack">Stack</h2>
+    <table>
+      <tr><th>Layer</th><th>Choice</th><th>Why</th></tr>
+      <tr><td>Host platform</td><td>Home Assistant OS on a Raspberry Pi 4</td><td>Already runs the house, so calendar, to-do, weather and presence data are all there, with one auth model.</td></tr>
+      <tr><td>UI framework</td><td><a href="https://lit.dev">Lit</a> 3.3.3 (pinned exactly)</td><td>HA's own frontend is built on web components. Lit is tiny, has no virtual DOM, and its tagged templates escape all text by default.</td></tr>
+      <tr><td>Language</td><td>Plain JavaScript ES modules + JSDoc</td><td>No compile step besides bundling, and everything is readable in the browser's dev tools.</td></tr>
+      <tr><td>Bundler</td><td>esbuild 0.28.2, <code>--format=esm --target=es2020 --minify</code></td><td>Builds in about 20 ms. ES2020 keeps older Fire OS WebViews working.</td></tr>
+      <tr><td>Tests</td><td>Node 20's built-in <code>node:test</code>, run with <code>TZ=America/New_York</code></td><td>No test framework to install. A fixed time zone makes daylight-saving and date-boundary tests repeatable.</td></tr>
+      <tr><td>Visual checks</td><td>Headless Google Chrome via the DevTools protocol (Python)</td><td>Screenshots of a local test page with made-up data, and of the real HA page. The demo clips on the home page come from the same tooling.</td></tr>
+      <tr><td>Fonts</td><td>Nunito (UI) and Ovo (headings), self-hosted woff2</td><td>A friendly, legible pair, served from HA so the tablet needs no internet for fonts.</td></tr>
+      <tr><td>Kiosk</td><td>Fully Kiosk Browser on an Amazon Fire tablet</td><td>Keeps the screen on, auto-reloads, and its JavaScript Interface lets the card dim the real backlight at night.</td></tr>
+      <tr><td>Calendar source</td><td>HA Google Calendar integration</td><td>The family already uses Google Calendar on their phones. HA exposes each calendar as an entity with read, create and delete.</td></tr>
+      <tr><td>Lists</td><td>HA Local To-do, Bring!</td><td>Local To-do stores lists on the Pi. Bring! is the shopping app the family already uses.</td></tr>
+      <tr><td>Geocoding</td><td>Photon (OpenStreetMap) by default; Google Places API (New) when a key is set</td><td>Photon needs no key and allows type-ahead use. Google gives sharper US results.</td></tr>
+    </table>
+
+    <!-- ============================================================ -->
+    <h2 id="architecture">Architecture</h2>
+    <p>Three places run code: the tablet's browser (the card), the Home Assistant server (integrations and APIs), and outside services that
+      HA or the browser call. The card never talks to Google Calendar or Bring! directly. It asks HA, and HA's integrations do the rest.</p>
+    <div class="diagram">
+      <svg viewBox="0 -34 1000 634" role="img" aria-label="Architecture: the wall tablet runs the card inside the Home Assistant frontend; it calls Home Assistant over REST and WebSocket; Home Assistant integrations sync with Google Calendar, Bring and the weather service; the browser calls the geocoding service directly.">
+        <defs>
+          <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#5C606B"/></marker>
+          <style>
+            .t { font: 700 13px Nunito, system-ui, sans-serif; fill: #2B2D35; }
+            .h { font: 400 18px Ovo, Georgia, serif; fill: #2B2D35; }
+            .s { font: 600 11.5px Nunito, system-ui, sans-serif; fill: #5C606B; }
+            .m { font: 600 11px ui-monospace, Menlo, monospace; fill: #3C3F48; }
+            .ln { stroke: #5C606B; stroke-width: 1.6; fill: none; }
+            .dash { stroke-dasharray: 5 4; }
+          </style>
+        </defs>
+        <!-- tablet -->
+        <rect x="20" y="20" width="330" height="560" rx="22" fill="#F6F1E8" stroke="#D9D0C2"/>
+        <text class="h" x="40" y="52">Wall tablet</text>
+        <text class="s" x="40" y="70">Fully Kiosk Browser (any browser works)</text>
+        <rect x="38" y="86" width="294" height="420" rx="16" fill="#fff" stroke="#E2DBD0"/>
+        <text class="t" x="54" y="110">Home Assistant frontend</text>
+        <text class="s" x="54" y="126">gives the card a live <tspan class="m">hass</tspan> object</text>
+        <rect x="54" y="140" width="262" height="352" rx="14" fill="#ECEBFB" stroke="#5B5FC7"/>
+        <text class="t" x="70" y="164" fill="#4246A8">Chaos Organizer card</text>
+        <text class="s" x="70" y="180">one Lit custom element, 148 KB</text>
+        <rect x="70" y="194" width="230" height="52" rx="10" fill="#fff" stroke="#C9C7F0"/>
+        <text class="t" x="84" y="215">card.js</text>
+        <text class="s" x="84" y="232">state · timers · data loading · writes</text>
+        <rect x="70" y="256" width="110" height="64" rx="10" fill="#fff" stroke="#C9C7F0"/>
+        <text class="t" x="84" y="279">views/</text>
+        <text class="s" x="84" y="296">month · week · day</text>
+        <text class="s" x="84" y="311">chores · night</text>
+        <rect x="190" y="256" width="110" height="64" rx="10" fill="#fff" stroke="#C9C7F0"/>
+        <text class="t" x="204" y="279">dialogs/</text>
+        <text class="s" x="204" y="296">event · chore · meal</text>
+        <text class="s" x="204" y="311">picker · place input</text>
+        <rect x="70" y="330" width="230" height="146" rx="10" fill="#fff" stroke="#C9C7F0"/>
+        <text class="t" x="84" y="352">Pure logic (no DOM, unit-tested)</text>
+        <text class="m" x="84" y="374">dates  events  layout  store</text>
+        <text class="m" x="84" y="392">form   quickadd  people</text>
+        <text class="m" x="84" y="410">chores meals   night  forecast</text>
+        <text class="m" x="84" y="428">places datepick config</text>
+        <text class="s" x="84" y="452">icons · avatars · styles (constant SVG/CSS)</text>
+        <rect x="38" y="520" width="294" height="44" rx="12" fill="#fff" stroke="#E2DBD0"/>
+        <text class="t" x="54" y="540">window.fully (JavaScript Interface)</text>
+        <text class="s" x="54" y="556">screen brightness for night mode</text>
+        <path class="ln dash" d="M185 476 V520" marker-end="url(#ar)"/>
+
+        <!-- HA -->
+        <rect x="410" y="20" width="330" height="560" rx="22" fill="#EEF6F1" stroke="#BFDCCB"/>
+        <text class="h" x="430" y="52">Home Assistant server</text>
+        <text class="s" x="430" y="70">Raspberry Pi 4 · Home Assistant OS</text>
+        <rect x="428" y="86" width="294" height="160" rx="14" fill="#fff" stroke="#CFE3D7"/>
+        <text class="t" x="444" y="110">APIs the card uses</text>
+        <text class="m" x="444" y="132">GET /api/calendars/&lt;entity&gt;</text>
+        <text class="m" x="444" y="150">WS calendar/event/create|update|delete</text>
+        <text class="m" x="444" y="168">WS todo/item/subscribe (live push)</text>
+        <text class="m" x="444" y="186">service todo.add_item|update_item|</text>
+        <text class="m" x="444" y="202">        remove_item</text>
+        <text class="m" x="444" y="224">states: weather, forecast, zone.home</text>
+        <rect x="428" y="262" width="294" height="300" rx="14" fill="#fff" stroke="#CFE3D7"/>
+        <text class="t" x="444" y="286">Integrations and helpers</text>
+        <rect x="444" y="300" width="262" height="40" rx="9" fill="#E9E4FB"/>
+        <text class="t" x="458" y="325">Google Calendar → calendar.*</text>
+        <rect x="444" y="348" width="262" height="40" rx="9" fill="#DDF1F4"/>
+        <text class="t" x="458" y="373">Local To-do → chores, meal plan</text>
+        <rect x="444" y="396" width="262" height="40" rx="9" fill="#FFE2D3"/>
+        <text class="t" x="458" y="421">Bring! → todo.&lt;store&gt; lists</text>
+        <rect x="444" y="444" width="262" height="40" rx="9" fill="#FFF0C4"/>
+        <text class="t" x="458" y="469">Met.no → weather.forecast_home</text>
+        <rect x="444" y="492" width="262" height="54" rx="9" fill="#F3F0EA"/>
+        <text class="t" x="458" y="514">Template sensor (hourly trigger)</text>
+        <text class="m" x="458" y="533">sensor.weather_forecast_daily</text>
+
+        <!-- cloud -->
+        <rect x="800" y="20" width="180" height="560" rx="22" fill="#F2F3F8" stroke="#D3D6E2"/>
+        <text class="h" x="820" y="52">Internet</text>
+        <rect x="816" y="290" width="148" height="44" rx="10" fill="#fff" stroke="#D3D6E2"/>
+        <text class="t" x="830" y="317">Google Calendar</text>
+        <rect x="816" y="390" width="148" height="44" rx="10" fill="#fff" stroke="#D3D6E2"/>
+        <text class="t" x="830" y="417">Bring! cloud</text>
+        <rect x="816" y="446" width="148" height="44" rx="10" fill="#fff" stroke="#D3D6E2"/>
+        <text class="t" x="830" y="473">met.no</text>
+        <rect x="816" y="90" width="148" height="64" rx="10" fill="#fff" stroke="#D3D6E2"/>
+        <text class="t" x="830" y="116">Photon / Google</text>
+        <text class="t" x="830" y="134">Places</text>
+        <text class="s" x="830" y="148">address suggestions</text>
+
+        <!-- arrows -->
+        <path class="ln" d="M300 220 H428" marker-end="url(#ar)" marker-start="url(#ar)"/>
+        <text class="s" x="318" y="212">REST + WebSocket</text>
+        <path class="ln" d="M706 320 H816" marker-end="url(#ar)" marker-start="url(#ar)"/>
+        <path class="ln" d="M706 416 H816" marker-end="url(#ar)" marker-start="url(#ar)"/>
+        <path class="ln" d="M706 464 H816" marker-end="url(#ar)"/>
+        <path class="ln dash" d="M300 140 V-12 H890 V90" marker-end="url(#ar)"/>
+        <text class="s" x="470" y="-18" fill="#5C606B">browser fetch, only for the Where box (address suggestions)</text>
+      </svg>
+    </div>
+    <p>Inside the card, the rule is: <strong>logic that can be pure is pure</strong>. Date math, event normalisation, grid layout, the quick-add
+      parser, chore scheduling and payload building take plain values and return plain values, so they're tested under Node with no browser.
+      <code>card.js</code> holds the state and timers and calls HA. The views are functions <code>(ctx) → TemplateResult</code>, and the
+      dialogs are small Lit elements that own their form state.</p>
+
+    <h3 id="modules">Source layout</h3>
+    <table>
+      <tr><th>File</th><th>Responsibility</th></tr>
+      <tr><td><code>src/card.js</code></td><td>Entry point and the custom element. Handles config, the <code>hass</code> setter, timers (15 s tick, polling, retry backoff), idle reset, night and morning switching, chore subscriptions, drag and drop, all HA writes, toasts, and builds the <code>ctx</code> object the views read.</td></tr>
+      <tr><td><code>src/config.js</code></td><td>Defaults and validation of the card config. Errors are thrown so HA shows them in the card. Also assigns pastel palette colours.</td></tr>
+      <tr><td><code>src/dates.js</code></td><td>Daylight-saving-safe date helpers. "Days" are local midnights, and day arithmetic always goes through <code>new Date(y, m, d + n)</code>, never <code>+ 86400000</code>.</td></tr>
+      <tr><td><code>src/events.js</code></td><td>Turns HA's event JSON into the card's own shape, plus sorting, de-duplication, "when" text, and HTML-to-plain-text for Google descriptions.</td></tr>
+      <tr><td><code>src/store.js</code></td><td><code>CalendarStore</code>: an in-memory cache with one entry per month, a TTL, shared in-flight loads, partial-failure handling and pruning.</td></tr>
+      <tr><td><code>src/layout.js</code></td><td>Month grid: how many event rows fit in a week, and which row ("lane") each event goes in.</td></tr>
+      <tr><td><code>src/form.js</code></td><td>The event form as data: defaults, field updates (keeps duration when the start changes), create and edit payloads.</td></tr>
+      <tr><td><code>src/quickadd.js</code></td><td>The one-line sentence parser (dates, times, durations, repeats, place, calendar tag).</td></tr>
+      <tr><td><code>src/people.js</code></td><td>Finds which family members an event title mentions, and rewrites a title when the Who chips change.</td></tr>
+      <tr><td><code>src/chores.js</code></td><td>Chore model on top of to-do items: repeat and ends encoding, today's state, tick and untick patches, moves.</td></tr>
+      <tr><td><code>src/meals.js</code></td><td>Dinner model on top of to-do items: ingredients encoding, meals by date, recent dishes, "already on a list?".</td></tr>
+      <tr><td><code>src/places.js</code></td><td>Address suggestions from Photon or Google Places (New), normalised to <code>{main, secondary, value}</code>.</td></tr>
+      <tr><td><code>src/night.js</code>, <code>forecast.js</code>, <code>datepick.js</code></td><td>Night window math, the forecast lookup, and the typed month picker ("march", "dec 25", "5/14/27").</td></tr>
+      <tr><td><code>src/views/*.js</code></td><td><code>header</code>, <code>month</code>, <code>week</code>, <code>day</code>, <code>chores</code>, <code>morning</code>, <code>night</code>, and shared <code>parts</code> (avatars, colours).</td></tr>
+      <tr><td><code>src/dialogs/*.js</code></td><td><code>&lt;gfc-add-event&gt;</code> (new and edit), <code>&lt;gfc-chore-form&gt;</code>, <code>&lt;gfc-meal-form&gt;</code>, <code>&lt;gfc-month-picker&gt;</code>, <code>&lt;gfc-place-input&gt;</code>, plus the day sheet and event details templates.</td></tr>
+      <tr><td><code>src/icons.js</code>, <code>avatars.js</code>, <code>styles.js</code></td><td>Hand-drawn SVG icons (the weather icons animate), illustrated avatars, and all CSS as Lit <code>css</code> blocks.</td></tr>
+    </table>
+
+    <h3 id="lifecycle">Card lifecycle</h3>
+    <div class="diagram narrow">
+      <svg viewBox="0 0 900 300" role="img" aria-label="Lifecycle: setConfig validates, the hass setter starts timers, a 15-second tick handles clock, idle reset, night and morning; polling refreshes events; the page being hidden pauses everything.">
+        <defs><marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5C606B"/></marker>
+        <style>.t2{font:800 13px Nunito,system-ui,sans-serif;fill:#2B2D35}.s2{font:600 11.5px Nunito,system-ui,sans-serif;fill:#5C606B}.l2{stroke:#5C606B;stroke-width:1.6;fill:none}</style></defs>
+        <rect x="10" y="40" width="160" height="70" rx="12" fill="#ECEBFB" stroke="#5B5FC7"/><text class="t2" x="26" y="68">setConfig(config)</text><text class="s2" x="26" y="88">validate, new store,</text><text class="s2" x="26" y="102">people matcher, fonts</text>
+        <rect x="210" y="40" width="160" height="70" rx="12" fill="#ECEBFB" stroke="#5B5FC7"/><text class="t2" x="226" y="68">set hass(h)</text><text class="s2" x="226" y="88">first time: _resume()</text><text class="s2" x="226" y="102">reconnect: force refresh</text>
+        <rect x="410" y="20" width="220" height="110" rx="12" fill="#fff" stroke="#D9D0C2"/><text class="t2" x="426" y="46">_resume()</text><text class="s2" x="426" y="66">tick timer every 15 s</text><text class="s2" x="426" y="82">poll timer every refresh_minutes</text><text class="s2" x="426" y="98">_refresh(): load visible months</text><text class="s2" x="426" y="114">subscribe to every todo list</text>
+        <rect x="670" y="20" width="220" height="110" rx="12" fill="#fff" stroke="#D9D0C2"/><text class="t2" x="686" y="46">_tick()</text><text class="s2" x="686" y="66">update clock, roll over at midnight</text><text class="s2" x="686" y="82">idle → back to the default view</text><text class="s2" x="686" y="98">_updateNight(): dim + brightness</text><text class="s2" x="686" y="114">_updateMorning(): briefing</text>
+        <path class="l2" d="M170 75 H210" marker-end="url(#ar2)"/><path class="l2" d="M370 75 H410" marker-end="url(#ar2)"/><path class="l2" d="M630 75 H670" marker-end="url(#ar2)"/>
+        <rect x="410" y="180" width="220" height="90" rx="12" fill="#FFF3DF" stroke="#E2C48F"/><text class="t2" x="426" y="206">document hidden</text><text class="s2" x="426" y="226">(screen off) → _pause():</text><text class="s2" x="426" y="242">clear all timers. Visible again</text><text class="s2" x="426" y="258">→ _resume() and fresh data</text>
+        <path class="l2" d="M520 130 V180" marker-end="url(#ar2)"/>
+        <rect x="670" y="180" width="220" height="90" rx="12" fill="#EEF6F1" stroke="#BFDCCB"/><text class="t2" x="686" y="206">load failed?</text><text class="s2" x="686" y="226">retry after 15, 30, 60, 120,</text><text class="s2" x="686" y="242">then every 300 s. Last good</text><text class="s2" x="686" y="258">events stay on screen.</text>
+        <path class="l2" d="M780 130 V180" marker-end="url(#ar2)"/>
+        <rect x="10" y="180" width="360" height="90" rx="12" fill="#fff" stroke="#D9D0C2"/><text class="t2" x="26" y="206">render()</text><text class="s2" x="26" y="226">night on → night clock · morning on → briefing</text><text class="s2" x="26" y="242">else header + banners + body[view](ctx)</text><text class="s2" x="26" y="258">+ modal (dialogs) + toast</text>
+      </svg>
+    </div>
+    <p>Activity tracking is just a <code>pointerdown</code>/<code>keydown</code> listener that stores <code>_lastTouch</code>. The idle reset,
+      night screen and morning briefing all read it. None of them will replace a form that has unsaved typing in it: each dialog exposes a
+      <code>dirty</code> getter, and the card checks it first.</p>
+    <p><strong>Full screen.</strong> The card sets a reflected <code>fs</code> attribute, and <code>:host([fs]) .app { position: fixed; inset: 0; z-index: 9 }</code>
+      covers HA's sidebar and header. Pressing and holding the title for 1.5 s turns it off until the page reloads, so a grown-up can reach
+      the rest of HA.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="ha">Home Assistant contract</h2>
+    <p>These are every call the card makes. If you rebuild it, this list is your API surface.</p>
+    <table>
+      <tr><th>What</th><th>Call</th><th>Notes</th></tr>
+      <tr><td>Read events</td><td><code>hass.callApi('GET', 'calendars/&lt;entity&gt;?start=&lt;iso&gt;&amp;end=&lt;iso&gt;')</code></td><td>One call per calendar per month. All-day events have <code>start.date</code> and an <em>exclusive</em> <code>end.date</code>. Timed events have <code>dateTime</code>.</td></tr>
+      <tr><td>Can I write?</td><td><code>hass.states[entity].attributes.supported_features</code></td><td>Bitmask: 1 = create, 2 = delete, 4 = update. Google calendars report 3 (no update).</td></tr>
+      <tr><td>Create event</td><td><code>callWS({type: 'calendar/event/create', entity_id, event})</code></td><td><code>event = {summary, dtstart, dtend, location?, description?, rrule?}</code>. Timed values are local <code>YYYY-MM-DDTHH:MM:SS</code> with no offset, so HA reads them in its own time zone. All-day values are <code>YYYY-MM-DD</code>, with an exclusive end.</td></tr>
+      <tr><td>Update event</td><td><code>calendar/event/update</code> with <code>uid</code>, <code>event</code>, optional <code>recurrence_id</code></td><td>Only used when the calendar supports it (flag 4).</td></tr>
+      <tr><td>Delete event</td><td><code>calendar/event/delete</code> with <code>uid</code>, optional <code>recurrence_id</code></td><td>With a <code>recurrence_id</code>, only that one date of a repeating event is deleted.</td></tr>
+      <tr><td>Live lists</td><td><code>hass.connection.subscribeMessage(cb, {type: 'todo/item/subscribe', entity_id})</code></td><td>HA pushes the whole item list on every change, including changes made from phones.</td></tr>
+      <tr><td>Change lists</td><td><code>hass.callService('todo', 'add_item' | 'update_item' | 'remove_item', data, {entity_id})</code></td><td><code>update_item</code> takes <code>item</code> (uid or summary), <code>rename</code>, <code>status</code>, <code>due_date</code>, <code>description</code>.</td></tr>
+      <tr><td>Weather now</td><td><code>hass.states['weather.forecast_home']</code></td><td><code>state</code> is the condition, plus <code>attributes.temperature</code>.</td></tr>
+      <tr><td>Forecast</td><td><code>hass.states['sensor.weather_forecast_daily'].attributes.forecast</code></td><td>Weather entities no longer carry forecasts as an attribute, so a template sensor copies it (see <a href="#weather">Weather</a>).</td></tr>
+      <tr><td>Home location</td><td><code>hass.states['zone.home'].attributes.latitude/longitude</code></td><td>Biases address suggestions toward home.</td></tr>
+      <tr><td>Connection</td><td><code>hass.connected</code>, <code>hass.config.time_zone</code></td><td>Shows a "Reconnecting…" banner, and a warning if the tablet's time zone differs from HA's.</td></tr>
+    </table>
+
+    <!-- ============================================================ -->
+    <h2 id="events">Calendar events</h2>
+    <p>Every event from HA is converted once into this shape (<code>events.normalize</code>):</p>
+<pre><code>{
+  id:        <span class="s">'ci|uid|recurrence_id|startMs|summary'</span>,  <span class="c">// stable across reloads, unique per occurrence</span>
+  ci:        <span class="k">2</span>,                       <span class="c">// index into config.calendars</span>
+  summary, description, location,
+  uid, rid,                           <span class="c">// what delete/update need</span>
+  repeating: <span class="k">true</span>,                    <span class="c">// has rrule or recurrence_id</span>
+  allDay, start, end,                 <span class="c">// Date objects (end exclusive)</span>
+  first, last,                        <span class="c">// local midnights of the first and last day it's shown</span>
+  multi:     <span class="k">false</span>                    <span class="c">// crosses midnight → drawn as a bar</span>
+}</code></pre>
+    <p>The subtle part is <code>last</code>. All-day events end on an exclusive date, so the last day shown is <code>end − 1 day</code>. A timed event
+      that ends exactly at midnight belongs to its start day, so its last day is <code>sod(end − 1 ms)</code>. That keeps an 11 PM–midnight event
+      from spilling onto the next day.</p>
+
+    <h3 id="store">Month cache (<code>CalendarStore</code>)</h3>
+    <div class="diagram narrow">
+      <svg viewBox="0 0 900 210" role="img" aria-label="Data flow: a view asks for its months; the store returns cached months or fetches each calendar for that month in parallel, normalises the events and stores them; the view then filters, lays out and renders.">
+        <defs><marker id="ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#5C606B"/></marker>
+        <style>.t3{font:800 13px Nunito,system-ui,sans-serif;fill:#2B2D35}.s3{font:600 11.5px Nunito,system-ui,sans-serif;fill:#5C606B}.l3{stroke:#5C606B;stroke-width:1.6;fill:none}</style></defs>
+        <rect x="10" y="60" width="150" height="80" rx="12" fill="#ECEBFB" stroke="#5B5FC7"/><text class="t3" x="24" y="88">View changes</text><text class="s3" x="24" y="108">monthsCovering(</text><text class="s3" x="24" y="124">viewRange(view))</text>
+        <rect x="200" y="60" width="160" height="80" rx="12" fill="#fff" stroke="#D9D0C2"/><text class="t3" x="214" y="88">store.ensure()</text><text class="s3" x="214" y="108">fresh (&lt; TTL)? → memory</text><text class="s3" x="214" y="124">loading? → same promise</text>
+        <rect x="400" y="20" width="170" height="70" rx="12" fill="#EEF6F1" stroke="#BFDCCB"/><text class="t3" x="414" y="46">Fetch, in parallel</text><text class="s3" x="414" y="66">each calendar × month</text><text class="s3" x="414" y="80">GET /api/calendars/…</text>
+        <rect x="400" y="110" width="170" height="80" rx="12" fill="#FFF3DF" stroke="#E2C48F"/><text class="t3" x="414" y="136">One failed?</text><text class="s3" x="414" y="156">keep its old events,</text><text class="s3" x="414" y="172">mark month stale → retry</text>
+        <rect x="610" y="60" width="130" height="80" rx="12" fill="#fff" stroke="#D9D0C2"/><text class="t3" x="624" y="88">eventsIn()</text><text class="s3" x="624" y="108">dedupe by id,</text><text class="s3" x="624" y="124">hidden/person filter</text>
+        <rect x="770" y="60" width="120" height="80" rx="12" fill="#ECEBFB" stroke="#5B5FC7"/><text class="t3" x="784" y="88">layoutWeek()</text><text class="s3" x="784" y="108">lanes, "+N more"</text><text class="s3" x="784" y="124">→ render</text>
+        <path class="l3" d="M160 100 H200" marker-end="url(#ar3)"/><path class="l3" d="M360 90 L400 60" marker-end="url(#ar3)"/><path class="l3" d="M360 110 L400 145" marker-end="url(#ar3)"/>
+        <path class="l3" d="M570 55 L610 85" marker-end="url(#ar3)"/><path class="l3" d="M570 150 L610 118" marker-end="url(#ar3)"/><path class="l3" d="M740 100 H770" marker-end="url(#ar3)"/>
+      </svg>
+    </div>
+    <ul>
+      <li><strong>Keyed by month</strong> (<code>'2026-11'</code>). A view asks for every month its range touches, so a week across a month boundary loads both months.</li>
+      <li><strong>TTL</strong> is <code>refresh_minutes</code> (5 by default). Moving back and forth between months is instant.</li>
+      <li><strong>Neighbours</strong>: after the visible months load, the previous and next screens' months load quietly in the background.</li>
+      <li><strong>Partial failures</strong>: if one calendar fails, its previous events stay and the month is marked stale (<code>fetchedAt = 0</code>), so the next pass retries. The header shows "School not loading" instead of the events disappearing.</li>
+      <li><strong>After a write</strong>, <code>invalidateAll()</code> marks every month stale, because a repeating event can touch any month.</li>
+      <li><strong>Bounded</strong>: <code>prune(anchor, 4)</code> drops months more than 4 away from the one on screen.</li>
+      <li><code>store.version</code> goes up on every change, and the card copies it into a reactive property so Lit re-renders.</li>
+    </ul>
+
+    <h3 id="layout">Month grid layout</h3>
+    <p>A Skylight-style month packs as many event lines into each day as fit. The grid sizes come from one constant shared by the CSS and the math,
+      so the two can't drift apart:</p>
+<pre><code><span class="k">export const</span> MONTH_METRICS = { dayHeader: <span class="k">1.9</span>, item: <span class="k">1.3</span>, gap: <span class="k">0.16</span> }; <span class="c">// em</span>
+
+<span class="c">// rows that fit in one week row: header, N items, a filler row, with gaps</span>
+slots = floor((rowPx − (dayHeader + gap)·fontPx − 1) / ((item + gap)·fontPx) + 1e-6)   <span class="c">// clamped 1..12</span></code></pre>
+    <p>A <code>ResizeObserver</code> on the body measures the real row height after each render and stores <code>slots</code>. Then
+      <code>layoutWeek(events, weekStart, slots)</code> places one week at a time:</p>
+    <ol>
+      <li>Clip each event to the week: columns <code>c0..c1</code>, plus flags for "continues from last week" and "continues into next week" (used to square off the bar ends).</li>
+      <li>Sort: bars (all-day or multi-day) first, then earlier start column, then longer span, then start time, then title.</li>
+      <li>Greedy lane assignment: each item takes the lowest lane that's free across all its columns. Bars line up across days because they go first.</li>
+      <li>For each day, if the lanes it needs are more than <code>slots</code>, keep <code>slots − 1</code> lanes and use the last one for "+N more". An item spanning several days is shown only if it fits under every day's limit. Otherwise it counts as hidden in each of those days.</li>
+    </ol>
+    <p>Tapping "+N more" or a day number opens the day sheet with the full list.</p>
+
+    <h3 id="writes">Adding and editing events</h3>
+    <p>The form is plain data (<code>form.js</code>): <code>{title, ci, date, allDay, start, end, dur, endDate, rep, loc, notes}</code>.
+      Changing the start keeps the duration, and picking a duration moves the end. <code>buildCreatePayload</code> validates and builds the WS
+      <code>event</code>. Repeats are RRULE strings: <code>FREQ=WEEKLY</code>, <code>FREQ=WEEKLY;INTERVAL=2</code> or <code>FREQ=MONTHLY</code>.</p>
+    <p><strong>Editing when the calendar can't update in place.</strong> Google calendars in HA support create and delete but not update. So an edit
+      <em>creates the new version first, then deletes the old one</em>. If the delete fails you get a duplicate and a message, but nothing is ever lost.
+      Moving an event to another calendar works the same way. One date of a repeating event is edited by passing its <code>recurrence_id</code>, and
+      it never gets a repeat rule of its own. If the notes weren't touched, the original description is sent back byte for byte, because Google
+      descriptions can hold HTML that the plain-text box can't show.</p>
+    <div class="note">Descriptions from Google can contain HTML. The card turns it into plain text (<code>plainText()</code>: <code>&lt;br&gt;</code>
+      becomes a newline, tags are stripped, entities decoded) and always renders it as text. Lit escapes interpolated strings, so event content can
+      never inject markup. The only <code>unsafeSVG</code> in the code is for constant icon and avatar art.</div>
+
+    <!-- ============================================================ -->
+    <h2 id="people">People and avatars</h2>
+    <p>Events aren't tagged with people. The card reads names from titles. <code>peopleMatcher(people)</code> builds one Unicode-aware regex per
+      person that matches whole words in any case, so a possessive works ("Leo's soccer") and a longer name doesn't ("Leonard"):</p>
+<pre><code><span class="k">new</span> RegExp(<span class="s">`(^|[^\\p{L}])(${names})(?=$|[^\\p{L}])`</span>, <span class="s">'iu'</span>)</code></pre>
+    <p>Results are cached per event id. Matched people get their avatar on the event, and tapping a face in the header filters every view to that
+      person. In the form, the Who chips <em>rewrite the title</em> in the family's own style: <code>setPeopleInTitle</code> rebuilds a leading
+      "Leo &amp; Maya's" prefix, removes a deselected name along with its "and"/"with", and moves the event to the person's calendar
+      (<code>people[i].calendar</code>).</p>
+    <p>The <code>avatar</code> option takes one of the built-in drawings (<code>man</code>, <code>woman</code>, <code>boy</code>, <code>girl</code>:
+      flat 64×64 SVGs in <code>avatars.js</code> whose clothes take the person's colour) or an image URL such as
+      <code>/local/family-calendar/avatars/leo.png</code> for a photo or your own art. People without either get a coloured initial.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="quickadd">Quick add parser</h2>
+    <p><code>parseQuick(text, now, {calendars, firstDay})</code> → <code>{title, fields}</code>. It's rule-based, with no network and no model. Each rule is a
+      regex that is <em>removed from the text when it matches</em>, so later rules can't match the same words twice, and whatever is left is the
+      title. Order matters:</p>
+    <table>
+      <tr><th>#</th><th>Rule</th><th>Examples</th></tr>
+      <tr><td>1</td><td>Calendar tag (prefix of a calendar name)</td><td><code>#kids</code>, <code>#par</code></td></tr>
+      <tr><td>2</td><td>Repeats (before weekdays, so "every Tue" also sets the day)</td><td><code>every other week</code>, <code>weekly</code>, <code>monthly</code>, <code>every Tue</code></td></tr>
+      <tr><td>3</td><td>All day</td><td><code>all day</code>, <code>all-day</code></td></tr>
+      <tr><td>4</td><td>Time ranges (a meridiem on either side applies to both; "11-1pm" flips the start to AM)</td><td><code>3-4pm</code>, <code>9:15 to 10</code>, <code>from 2 until 5:30pm</code></td></tr>
+      <tr><td>5</td><td>Single time. A bare 1–6 means PM ("at 3" is 3 PM)</td><td><code>10am</code>, <code>at 3</code>, <code>noon</code>, <code>14:30</code></td></tr>
+      <tr><td>6</td><td>Duration</td><td><code>for 45 min</code>, <code>for an hour</code>, <code>for 1.5h</code></td></tr>
+      <tr><td>7</td><td>Dates, first match wins</td><td><code>today</code>, <code>tonight</code> (7 PM), <code>tomorrow</code>, <code>in 3 days</code>, <code>Dec 5</code>, <code>5th of Dec</code>, <code>12/5</code>, <code>next Fri</code>, <code>on the 14th</code></td></tr>
+      <tr><td>8</td><td>Place: whatever follows a final " at " once times are gone</td><td><code>dinner at Nonna's</code></td></tr>
+    </table>
+    <p>Word boundaries use lookarounds (<code>(?&lt;![\p{L}\d])</code>) rather than <code>\b</code>, so they work next to punctuation and non-ASCII letters.
+      Dates without a year roll forward to the next occurrence, and "next Tue" means the Tuesday in <em>next</em> week, based on <code>first_day</code>.</p>
+    <p><strong>Live, but polite.</strong> The form re-parses on every keystroke. It only applies fields whose <em>parsed value changed</em> since the last
+      keystroke, so a time you picked by hand isn't overwritten while you keep typing the title. If you delete the words that set a field, the field
+      returns to its starting value. A preview line ("Will add “Swim lesson” · Tue, Dec 1 · 4:30 – 5:15 PM · Kids") shows the result, and the cleaned
+      title is what gets saved.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="chores">Chores</h2>
+    <p>Each person's chores are one HA to-do list, and one chore is one to-do item. The item's <code>due</code> is the next day it's due. Anything else
+      lives as <strong>readable lines at the top of the item's notes</strong>, so the HA mobile app still shows something sensible:</p>
+<pre><code>Repeats: Mon, Wed, Fri        <span class="c">// or Every day / Weekdays / Weekends</span>
+Ends: 2026-12-31              <span class="c">// or: Ends: after 10 times (3 done)</span>
+Done: 2026-11-25              <span class="c">// the day it was last ticked</span>
+Blue bin goes to the curb     <span class="c">// free notes</span></code></pre>
+    <p><code>toChore(item, today)</code> gives each chore a state that decides where and how it's drawn:</p>
+    <table>
+      <tr><th>State</th><th>When</th><th>Shown</th></tr>
+      <tr><td><code>overdue</code></td><td>due before today, not done</td><td>top of the list, red date</td></tr>
+      <tr><td><code>today</code></td><td>due today, or no due date</td><td>main list</td></tr>
+      <tr><td><code>done</code></td><td><code>Done:</code> is today (repeating), or completed today (one-off)</td><td>ticked and struck through, counts toward the progress bar</td></tr>
+      <tr><td><code>later</code></td><td>due in the future</td><td>under "Coming up" (first few)</td></tr>
+      <tr><td><code>hidden</code></td><td>one-off completed on an earlier day; repeating chore that has reached its end</td><td>not shown</td></tr>
+    </table>
+    <p><strong>Ticking a repeating chore</strong> (<code>tickPatch</code>) writes <code>Done: today</code>, moves <code>due_date</code> to the next scheduled
+      weekday, and adds one to the "(k done)" count. The item stays <em>open</em>, so lists don't fill up with completed copies. When the count reaches
+      N, or the next due day is after the end date, the patch also sets <code>status: completed</code>. Unticking does the reverse and re-opens a
+      finished chore. One-off chores simply toggle <code>status</code>.</p>
+
+    <h3 id="drag">Up for grabs and drag and drop</h3>
+    <p>One list can be marked <code>pool: true</code>. It's drawn first, with a tray avatar and an "N waiting" count. Moving a chore between lists is
+      <em>add to the new list, then remove from the old one</em> (<code>movePayload</code> keeps the due date and notes, and re-completes it if it was
+      done). Drag and drop is written by hand on Pointer Events, so one code path handles both touch and mouse:</p>
+    <ul>
+      <li><strong>Touch</strong>: press and hold for 380 ms to lift. Moving more than 10 px before that counts as a scroll, and the drag is cancelled.</li>
+      <li><strong>Mouse</strong>: lifts after 6 px of movement.</li>
+      <li>On lift, the chore is cloned into a <code>position: fixed</code> "ghost" (with its CSS colour variables copied) that follows the pointer.
+        The phone vibrates briefly if it can.</li>
+      <li>The drop target is <code>renderRoot.elementFromPoint(x, y).closest('.clist')</code>. That column highlights and shows "Give it to Priya".</li>
+      <li>Two guard listeners, passed to Lit as listener objects so their options are fixed: <code>{passive: false}</code> <code>touchmove</code> stops the
+        page scrolling during a drag, and a <code>{capture: true}</code> click guard swallows the click that ends a drag, so dropping doesn't also tick the chore.</li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <h2 id="meals">Dinner plan and shopping</h2>
+    <p>Dinners are items on one more to-do list (<code>meals.todo</code>), with <code>due</code> set to the day it's cooked. Ingredients are the first notes line:</p>
+<pre><code>Ingredients: tortillas, black beans, avocado, salsa
+Recipe: https://…</code></pre>
+    <ul>
+      <li>The week view shows a dinner strip under each day header, and the day view has a Dinner panel. Both open <code>&lt;gfc-meal-form&gt;</code>.</li>
+      <li><strong>Make again</strong>: past meals stay on the list. <code>recentDishes</code> keeps the newest copy of each dish name, and tapping one fills in its ingredients.</li>
+      <li><strong>Shopping</strong>: <code>meals.shopping</code> is a list of <code>todo.*</code> entities (for us, the Bring! store lists). The card subscribes to all of them,
+        so <code>storeWith(stores, name)</code> can put a ✓ on any ingredient already open on <em>any</em> list (case-insensitive match).</li>
+      <li>"Add the 3 missing to Grocery Store" calls <code>todo.add_item</code> once per ingredient. The chosen store is remembered per tablet in <code>localStorage</code>.</li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <h2 id="screens">Morning briefing and night mode</h2>
+    <p>Both are time windows plus idleness, checked on every 15-second tick. <code>isNight(now, start, end)</code> handles windows that cross midnight
+      (21:30–06:30), and <code>start === end</code> turns a window off.</p>
+    <table>
+      <tr><th></th><th>Morning briefing</th><th>Night mode</th></tr>
+      <tr><td>Default window</td><td>06:30–09:00</td><td>21:30–06:30</td></tr>
+      <tr><td>Starts after</td><td>3 idle minutes</td><td>2 idle minutes</td></tr>
+      <tr><td>Shows</td><td>greeting, clock, weather, today's all-day tags and upcoming events with avatars and places, dinner tonight, chores per person, pool count</td><td>large dim clock, date, weather, and "Tomorrow" (in the evening) or "Today" (after midnight) with the first few events</td></tr>
+      <tr><td>Extra</td><td>Night wins if both windows overlap</td><td>Sets the real backlight through Fully Kiosk's <code>window.fully.setScreenBrightness(level)</code>, and restores the saved daytime level on wake</td></tr>
+      <tr><td>Leaves</td><td colspan="2">Any tap. Neither appears over a form with unsaved typing.</td></tr>
+    </table>
+    <p>Before the night screen turns on, it pre-loads the months it's about to preview, so tomorrow is never blank.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="weather">Weather</h2>
+    <p>HA weather entities no longer have a <code>forecast</code> attribute. You call <code>weather.get_forecasts</code>. So a trigger-based template
+      sensor runs every hour (and at startup) and copies the result into an attribute that the frontend can read:</p>
+<pre><code><span class="c"># configuration.yaml</span>
+<span class="k">template:</span>
+  - <span class="k">triggers:</span>
+      - trigger: time_pattern
+        hours: <span class="s">/1</span>
+      - trigger: homeassistant
+        event: start
+    <span class="k">actions:</span>
+      - action: weather.get_forecasts
+        data: { type: daily }
+        target: { entity_id: weather.forecast_home }
+        response_variable: daily
+    <span class="k">sensor:</span>
+      - name: Weather Forecast Daily
+        unique_id: weather_forecast_daily
+        state: <span class="s">"{{ now().isoformat() }}"</span>
+        attributes:
+          forecast: <span class="s">"{{ daily['weather.forecast_home'].forecast }}"</span></code></pre>
+    <p><code>forecastMap</code> keys each day by the <em>date part of the forecast's own timestamp</em> and doesn't convert it to local time. Providers
+      stamp days at different hours (met.no uses 17:00 UTC, others midnight UTC), and converting midnight UTC to US time would land on the previous day.</p>
+    <p>The weather icons are hand-drawn SVGs with soft gradients and a faded oval shadow. Sun rays turn, clouds drift, and rain and snow fall, all with CSS
+      animations on <code>transform</code> and <code>opacity</code> only (no filters, no JavaScript timers), so they stay smooth on a low-end tablet. The night
+      screen and <code>prefers-reduced-motion</code> freeze them.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="places">Address suggestions</h2>
+    <p><code>&lt;gfc-place-input&gt;</code> replaces the plain Where box. After 3 characters and a 280 ms pause it asks for suggestions, cancelling the
+      previous request with an <code>AbortController</code>. It lists up to four, which you can pick with arrow keys or a tap. Picking fills in the whole
+      address, so events carry something travel-time sensors can geocode.</p>
+    <table>
+      <tr><th>Provider</th><th>When</th><th>Request</th></tr>
+      <tr><td>Photon (OpenStreetMap)</td><td>default, no key needed</td><td><code>GET https://photon.komoot.io/api/?q=…&amp;limit=7&amp;lang=en&amp;lat=…&amp;lon=…</code>. The result is GeoJSON, built into "Name, 12 Elm St, Town, MA 02116" with US states shortened.</td></tr>
+      <tr><td>Google Places API (New)</td><td><code>places.google_key</code> is set</td><td><code>POST https://places.googleapis.com/v1/places:autocomplete</code> with header <code>X-Goog-Api-Key</code> and body <code>{input, sessionToken, includedRegionCodes: ['us'], locationBias: {circle: {center, radius: 50000}}}</code></td></tr>
+    </table>
+    <p>The list sits in the page flow under the input, not as a floating pop-up, because the dialogs scroll and would clip it. If the service fails,
+      the box simply works as a plain text field. A Google key used in a browser is visible to anyone who can open the page, so restrict it to the
+      Places API and to your HA addresses.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="config">Configuration</h2>
+    <p>Everything household-specific is in the card's config, and the code holds no names or entities. A full example:</p>
+<pre><code>{
+  <span class="s">"type"</span>: <span class="s">"custom:family-wall-calendar"</span>,
+  <span class="s">"title"</span>: <span class="s">"Chaos Organizer"</span>,
+  <span class="s">"first_day"</span>: <span class="k">1</span>,                      <span class="c">// 0 = Sunday … 6 = Saturday</span>
+  <span class="s">"default_view"</span>: <span class="s">"month"</span>,             <span class="c">// day | week | month</span>
+  <span class="s">"idle_reset_minutes"</span>: <span class="k">3</span>,             <span class="c">// back to the default view</span>
+  <span class="s">"refresh_minutes"</span>: <span class="k">5</span>,                <span class="c">// poll interval and cache TTL</span>
+  <span class="s">"fullscreen"</span>: <span class="k">true</span>,
+  <span class="s">"weather"</span>: <span class="s">"weather.forecast_home"</span>,
+  <span class="s">"forecast"</span>: <span class="s">"sensor.weather_forecast_daily"</span>,
+  <span class="s">"calendars"</span>: [
+    { <span class="s">"entity"</span>: <span class="s">"calendar.parents"</span>, <span class="s">"name"</span>: <span class="s">"Parents"</span>, <span class="s">"bg"</span>: <span class="s">"#E9E4FB"</span>, <span class="s">"ink"</span>: <span class="s">"#6B55C7"</span> },
+    { <span class="s">"entity"</span>: <span class="s">"calendar.kids"</span>,    <span class="s">"name"</span>: <span class="s">"Kids"</span>,    <span class="s">"bg"</span>: <span class="s">"#FFE2D3"</span>, <span class="s">"ink"</span>: <span class="s">"#D9693A"</span> }
+  ],
+  <span class="s">"people"</span>: [
+    { <span class="s">"name"</span>: <span class="s">"Leo"</span>,  <span class="s">"avatar"</span>: <span class="s">"boy"</span>,  <span class="s">"calendar"</span>: <span class="s">"calendar.kids"</span>, <span class="s">"match"</span>: [<span class="s">"Leo"</span>, <span class="s">"Leonardo"</span>] },
+    { <span class="s">"name"</span>: <span class="s">"Maya"</span>, <span class="s">"bg"</span>: <span class="s">"#F9DDEE"</span>, <span class="s">"ink"</span>: <span class="s">"#B83C8C"</span> }
+  ],
+  <span class="s">"chores"</span>: [
+    { <span class="s">"name"</span>: <span class="s">"Up for grabs"</span>, <span class="s">"todo"</span>: <span class="s">"todo.up_for_grabs"</span>, <span class="s">"pool"</span>: <span class="k">true</span> },
+    { <span class="s">"name"</span>: <span class="s">"Sam"</span>,   <span class="s">"todo"</span>: <span class="s">"todo.sam_chores"</span> },
+    { <span class="s">"name"</span>: <span class="s">"Priya"</span>, <span class="s">"todo"</span>: <span class="s">"todo.priya_chores"</span> }
+  ],
+  <span class="s">"meals"</span>: { <span class="s">"todo"</span>: <span class="s">"todo.meal_plan"</span>, <span class="s">"shopping"</span>: [<span class="s">"todo.grocery_store"</span>, <span class="s">"todo.costco"</span>] },
+  <span class="s">"night"</span>:   { <span class="s">"start"</span>: <span class="s">"21:30"</span>, <span class="s">"end"</span>: <span class="s">"06:30"</span>, <span class="s">"wake_minutes"</span>: <span class="k">2</span>, <span class="s">"brightness"</span>: <span class="k">10</span> },  <span class="c">// or false</span>
+  <span class="s">"morning"</span>: { <span class="s">"start"</span>: <span class="s">"06:30"</span>, <span class="s">"end"</span>: <span class="s">"09:00"</span>, <span class="s">"idle_minutes"</span>: <span class="k">3</span> },                  <span class="c">// or false</span>
+  <span class="s">"places"</span>:  { <span class="s">"google_key"</span>: <span class="s">"…"</span> }                                                  <span class="c">// {} = Photon, false = off</span>
+}</code></pre>
+    <p><code>normalizeConfig</code> fills in defaults, assigns pastel colours from a palette when <code>bg</code>/<code>ink</code> are missing, derives a
+      softer tint for backgrounds, checks every entity prefix, colour and time, and throws a readable message (HA shows it in place of the card).
+      Only one chores list may be the pool. A person's <code>match</code> defaults to their name.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="design">Visual design</h2>
+    <ul>
+      <li><strong>Tokens</strong>: accent <code>#5B5FC7</code>, ink <code>#2B2D35</code>, muted <code>#A3A7B0</code>, warm white surfaces. Each calendar
+        has a pastel background and a deeper "ink" colour for text and dots. Colours are passed to templates as CSS variables (<code>--ink</code>,
+        <code>--bg</code>, <code>--soft</code>).</li>
+      <li><strong>Type</strong>: Ovo for headings and the period title, Nunito (variable weight 200–1000) for everything else. Weights are heavy (700–900)
+        so text reads from across the kitchen.</li>
+      <li><strong>Touch</strong>: every control is a big rounded pill. Dialogs are sheets over a dimmed backdrop, and tapping the backdrop closes them.</li>
+      <li><strong>Feedback</strong>: a toast confirms every write ("Priya took “Grocery shopping”"), and errors appear inline in the form.</li>
+      <li><strong>Fonts</strong> are injected once as <code>@font-face</code> rules into the document head, because fonts declared inside shadow roots don't load.</li>
+    </ul>
+
+    <!-- ============================================================ -->
+    <h2 id="dev">Development and testing</h2>
+    <p><strong>Unit tests</strong> cover all the pure modules: date math across daylight-saving changes, normalisation of all-day and midnight edge
+      cases, lane layout, the form and edit payloads, the quick-add grammar (dozens of sentences), chore ticking, ends and moves, meals, places and config.</p>
+<pre><code>$ npm test          <span class="c"># TZ=America/New_York node --test test/*.test.js  → 103 pass</span>
+$ npm run build     <span class="c"># esbuild → dist/card.js (148 KB)</span></code></pre>
+    <p><strong>Dev harness.</strong> <code>dev/index.html</code> loads the built card with a <em>fake <code>hass</code></em>. It answers
+      <code>callApi</code> from fixtures, records <code>callWS</code> and <code>callService</code> calls, and pushes to-do lists to subscribers the way
+      HA does. Fixtures are generated around today's date, so every view always has something to show (a busy day, a trip across a week boundary, an
+      overnight flight, repeating chores in every state). URL parameters drive it into any state:</p>
+<pre><code>dev/index.html?view=week
+dev/index.html?open=add&amp;title=Leo dentist next Thu 9am     <span class="c"># runs the quick-add parser</span>
+dev/index.html?view=chores&amp;drag=Grocery:2&amp;drop=1          <span class="c"># simulated touch drag</span>
+dev/index.html?night=1&amp;fully=1                             <span class="c"># fake Fully Kiosk brightness API</span>
+dev/index.html?morning=1    ·    ?open=meal&amp;new=1    ·    ?offline=1</code></pre>
+    <p><code>tools/devtool.py shot out.png "view=week" 1280x800</code> builds, serves the project on localhost and saves a headless Chrome screenshot.
+      Every visual change was checked this way before it went near the tablet. The demo clips on the home page were recorded by <code>tools/record/record.py</code>, which
+      drives the same harness over the Chrome DevTools protocol, sending real mouse, keyboard and text input and capturing frames into animated WebP.</p>
+    <div class="note warm">No real household data ever goes into <code>dev/</code> or <code>test/</code>. The fixtures and this site's demo family are made up.</div>
+
+    <!-- ============================================================ -->
+    <h2 id="install">Install it</h2>
+    <p>Everything is in the <a href="https://github.com/VikGoyal/family-wall-calendar">GitHub repo</a>: the card's source, tests, the dev harness, the scripts that recorded this site's demos, and this
+      site itself (<code>docs/</code>). To run it on your own Home Assistant:</p>
+    <ol class="steps">
+      <li><strong>Build.</strong> With Node 20+: <code>git clone https://github.com/VikGoyal/family-wall-calendar</code>, then <code>npm install</code> and <code>npm run check</code> (tests, then
+        <code>dist/card.js</code>).</li>
+      <li><strong>Copy</strong> <code>dist/card.js</code> to <code>/config/www/family-calendar/v1/card.js</code> on your HA box, and <code>fonts/*.woff2</code> to
+        <code>/config/www/family-calendar/fonts/</code> (the Samba or File editor add-on works, or <code>scp</code>).</li>
+      <li><strong>Register</strong> it: Settings → Dashboards → ⋮ → Resources → Add, URL <code>/local/family-calendar/v1/card.js</code>, type
+        <em>JavaScript module</em>.</li>
+      <li><strong>Add a dashboard</strong> with one view in <em>Panel</em> mode and a Manual card holding your config, starting from the
+        <a href="#config">example above</a> with your own <code>calendar.*</code> and <code>todo.*</code> entities.</li>
+      <li><strong>Updating:</strong> copy the new build into a new folder (<code>v2</code>, …) and point the resource at it, so tablets can't keep a cached old copy.</li>
+    </ol>
+    <p>To try it without Home Assistant, run <code>tools/devtool.py serve</code> and open <code>/dev/index.html</code>: the dev harness with the demo family.</p>
+
+    <!-- ============================================================ -->
+    <h2 id="deploy">Deployment</h2>
+    <p>The card is a Lovelace <em>resource</em> (a JS module URL) plus a dashboard that uses it. At home a deploy script (not in the repo, since it's
+      tied to our Pi's address and SSH key) does the whole release:</p>
+    <ol class="steps">
+      <li><strong>Test and build.</strong> It stops if any test fails, and checks that the bundle contains the new version string.</li>
+      <li><strong>Upload to a versioned folder</strong>: <code>/config/www/family-calendar/v2.13.0/card.js</code> (served as
+        <code>/local/…</code>), over SSH/scp. Every release has its own URL, so a tablet's browser cache can never serve an old build under a new
+        name. Re-using a version number is refused.</li>
+      <li><strong>Verify</strong> that the served file is byte-identical (SHA-256) to the local build.</li>
+      <li><strong>Switch the resource</strong> over HA's WebSocket: <code>lovelace/resources/update</code> points the one module resource at the new URL.
+        With <code>--dashboard</code> it also saves the dashboard config (<code>lovelace/config/save</code>).</li>
+      <li><strong>Prune</strong> old versions, keeping the newest two. Rolling back means switching the resource to the previous URL.</li>
+    </ol>
+    <p>Tablets pick up the new version on their next reload (Fully Kiosk can reload on a schedule or remotely).</p>
+
+    <!-- ============================================================ -->
+    <h2 id="recreate">Build your own</h2>
+    <p>A suggested order that keeps something working at every step:</p>
+    <ol class="steps">
+      <li><strong>Home Assistant side.</strong> Add your calendars (Google Calendar integration), create Local To-do lists for each person, a pool and a meal
+        plan, add the forecast template sensor above, and check that <code>GET /api/calendars/&lt;entity&gt;?start=…&amp;end=…</code> returns events.</li>
+      <li><strong>Skeleton card.</strong> Create a <code>LitElement</code> with <code>setConfig</code>, a <code>hass</code> setter and <code>getCardSize</code>, and
+        register it with <code>customElements.define</code>. Bundle it with esbuild into one ESM file, copy it to <code>/config/www/</code>, add it as a
+        dashboard resource (type <em>module</em>), and use it on a panel-mode dashboard.</li>
+      <li><strong>Dates and events first.</strong> Write <code>dates.js</code> and <code>events.normalize</code> with tests (exclusive all-day ends,
+        midnight endings, daylight saving). Most calendar bugs live here.</li>
+      <li><strong>Month cache and month grid.</strong> Write <code>CalendarStore</code>, then <code>slotsFor</code> + <code>layoutWeek</code>, then the month template.
+        Add week and day views once the month looks right.</li>
+      <li><strong>Header.</strong> Clock, weather, calendar toggle pills (saved in <code>localStorage</code>), view switcher, Today/prev/next.</li>
+      <li><strong>Writing.</strong> Build the form model, then the dialog, then create, delete and edit (with the create-then-delete fallback). Check <code>supported_features</code> before showing buttons.</li>
+      <li><strong>Wall-tablet behaviour.</strong> Full-screen overlay, idle reset, pausing timers while the page is hidden, retry backoff, offline banner, night mode.</li>
+      <li><strong>Lists.</strong> Subscribe with <code>todo/item/subscribe</code>, encode chore metadata in notes, then add ticking, the pool and drag and drop.</li>
+      <li><strong>Extras.</strong> People matching and avatars, quick add, dinner and shopping, morning briefing, address suggestions.</li>
+      <li><strong>Harness.</strong> Build a fake-<code>hass</code> test page early. It makes every later step faster, and it's how you'll take screenshots and record demos.</li>
+    </ol>
+
+    <!-- ============================================================ -->
+    <h2 id="limits">Limits and next steps</h2>
+    <ul>
+      <li>Designed for a landscape tablet (about 1280×800). It works on phones, but the month grid and chore columns are cramped there.</li>
+      <li>Timed events that cross midnight can be viewed but not edited in the single-day form.</li>
+      <li>Editing a whole repeating series is left to Google Calendar. The card edits one date at a time.</li>
+      <li>Shopping, Google Calendar and address lookup need the internet. The calendar keeps showing what it last loaded when offline.</li>
+      <li>Ideas on the list: "leave by" alerts using travel time to an event's address, chore rotation, who's-home badges, a settings editor in the UI, and packaging it for HACS so friends can install it with updates.</li>
+    </ul>
+  </main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <span>Chaos Organizer · technical documentation</span>
+    <a href="index.html">← Back to the overview</a>
+  </div>
+</footer>
+
+<script>
+  // Highlight the section being read in the table of contents.
+  const links = [...document.querySelectorAll('#toc a')];
+  const targets = links.map((a) => document.querySelector(a.getAttribute('href'))).filter(Boolean);
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) {
+      links.forEach((a) => a.classList.toggle('on', a.getAttribute('href') === `#${e.target.id}`));
+    }
+  }, { rootMargin: '-80px 0px -70% 0px' });
+  targets.forEach((t) => io.observe(t));
+</script>
+</body>
+</html>

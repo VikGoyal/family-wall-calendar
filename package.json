@@ -1,0 +1,17 @@
+{
+  "name": "family-wall-calendar",
+  "private": true,
+  "type": "module",
+  "description": "Skylight-style wall calendar card for Home Assistant",
+  "scripts": {
+    "test": "TZ=America/New_York node --test test/*.test.js",
+    "build": "esbuild src/card.js --bundle --format=esm --target=es2020 --minify --legal-comments=eof --outfile=dist/card.js && esbuild dev/weather-gallery.js --bundle --format=esm --target=es2020 --outfile=dist/weather-gallery.js --log-level=warning",
+    "check": "npm test && npm run build"
+  },
+  "dependencies": {
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
