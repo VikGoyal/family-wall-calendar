@@ -39,6 +39,7 @@ export const DEFAULTS = {
   morning: {},
   meals: null,
   places: {},
+  feedback: null,
 };
 
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -142,6 +143,15 @@ export function normalizeConfig(raw) {
     const p = typeof c.places === 'object' ? c.places : {};
     if (p.google_key != null && (typeof p.google_key !== 'string' || !p.google_key.trim())) fail('places.google_key must be a Google API key');
     c.places = p.google_key ? { google_key: p.google_key.trim() } : {};
+  }
+  if (c.feedback != null && c.feedback !== false) {
+    const f = c.feedback;
+    if (typeof f !== 'object' || typeof f.todo !== 'string' || !f.todo.startsWith('todo.')) fail('feedback.todo must be a todo.* entity');
+    const from = f.from == null ? [] : f.from;
+    if (!Array.isArray(from) || from.some((n) => typeof n !== 'string' || !n.trim())) fail('feedback.from must be a list of names');
+    c.feedback = { todo: f.todo, from: from.map((n) => n.trim()) };
+  } else {
+    c.feedback = null;
   }
   if (!Number.isInteger(c.first_day) || c.first_day < 0 || c.first_day > 6) fail('"first_day" must be 0 (Sunday) to 6 (Saturday)');
   if (!VIEWS.includes(c.default_view)) fail(`"default_view" must be one of ${VIEWS.join(', ')}`);

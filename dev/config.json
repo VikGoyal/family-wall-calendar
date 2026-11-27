@@ -91,5 +91,12 @@
     "end": "06:30",
     "wake_minutes": 2,
     "brightness": 10
+  },
+  "feedback": {
+    "todo": "todo.calendar_feedback",
+    "from": [
+      "Sam",
+      "Priya"
+    ]
   }
 }

@@ -18,6 +18,7 @@ Google calendars and to-do lists.
 - **Dinner plan** on the week view; missing ingredients go to your shopping list in one tap.
 - **Morning briefing** and a dim **night clock** for a screen that never turns off.
 - **Weather** in the header and on each day.
+- **Feedback button**: report a problem or an idea from the wall; it lands on a Home Assistant to-do list.
 - One runtime dependency ([Lit](https://lit.dev)), about 150 KB, 100+ unit tests.
 
 Everything household-specific (calendars, people, lists, colours) is card config. The code holds no names.
@@ -65,7 +66,7 @@ weather: weather.forecast_home
 To update later, copy the new build into a new folder (`v2`, `v3`, ...) and point the resource at it,
 so wall tablets can't keep serving a cached old copy.
 
-All options (meals, shopping, night and morning screens, address suggestions, the weather forecast
+All options (meals, shopping, night and morning screens, address suggestions, the feedback inbox, the weather forecast
 sensor it expects) are in the [configuration docs](https://vikgoyal.github.io/family-wall-calendar/docs.html#config).
 
 ## Develop

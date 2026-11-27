@@ -12,3 +12,4 @@ tools/deploy.sh
 tools/ha_admin.py
 tools/ha_shot.py
 __pycache__/
+tools/ha_feedback.py

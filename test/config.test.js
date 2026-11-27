@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { test, eq, throws } from './lib.js';
 import { normalizeConfig, PALETTE } from '../src/config.js';
 
@@ -18,11 +18,18 @@ test('rejects bad config with readable messages', () => {
   throws(() => normalizeConfig({ calendars: ['calendar.a'], default_view: 'year' }), /default_view/);
 });
 
-test('the deployed dashboard config is valid', () => {
-  const d = JSON.parse(readFileSync(new URL('../dashboard.json', import.meta.url)));
-  const c = normalizeConfig(d.views[0].cards[0]);
+test('the demo config is valid', () => {
+  const c = normalizeConfig(JSON.parse(readFileSync(new URL('../dev/config.json', import.meta.url))));
   eq(c.calendars.length, 5);
 });
+
+// Our own dashboard config is kept out of git; check it when it's here.
+const own = new URL('../dashboard.json', import.meta.url);
+if (existsSync(own)) {
+  test('the deployed dashboard config is valid', () => {
+    normalizeConfig(JSON.parse(readFileSync(own)).views[0].cards[0]);
+  });
+}
 
 test('chores pool list', () => {
   const cals = [{ entity: 'calendar.a' }];

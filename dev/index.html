@@ -9,7 +9,7 @@
     view=day|week|month   open=add|day|event|edit|picker   change=<JSON form patch, saves the edit>   focus=<person index>   title=<text for add form>   place=<text typed in Where (real lookup)>   night=1 (force the night screen)   fully=1 (fake Fully brightness API)   wake=1 (tap, then idle again)   still=1 (no weather animation)
     open=chore&li=N[&uid=..] (chore form)   tick=<title prefixes, comma list>   who=<comma list of person indexes to tap>   date=YYYY-MM-DD   q=<event title text>
     type=<text typed in picker>   pick=<text typed and submitted in picker>
-    morning=1 (force the morning briefing)   open=meal[&date=..][&new=1] (dinner form)
+    morning=1 (force the morning briefing)   open=meal[&date=..][&new=1] (dinner form)   open=feedback[&fb=<text>] (feedback form; send=1 submits it)
     drag=<chore title prefix>:<column index> (press-and-hold by touch, drag over that column)   drop=1 (and let go)
     save=1 (fill and submit the add form)   offline=1   data=<script setting window.FAKE, or an .mjs whose default export returns the data>
     config=<URL of a card config JSON> (instead of dev/config.json, the demo family)
@@ -145,6 +145,14 @@ if (open === 'meal') {
   const key = P.get('date') || ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date());
   const m = (card._meals()?.byDate.get(key) || [])[0];
   ctx().on.openMeal(key, P.get('new') ? undefined : m && m.uid);
+}
+if (open === 'feedback') {
+  ctx().on.openFeedback();
+  await card.updateComplete;
+  const dlg = card.renderRoot.querySelector('gfc-feedback-form');
+  await dlg.updateComplete;
+  if (P.get('fb')) dlg._set({ text: P.get('fb'), from: dlg.from[0] });
+  if (P.get('send')) { await dlg._submit(); console.log('WSLOG ' + JSON.stringify(window.WS_LOG)); }
 }
 if (open === 'chore') {
   ctx().on[P.get('uid') ? 'editChore' : 'addChore'](Number(P.get('li') || 0), { uid: P.get('uid') });

@@ -37,6 +37,8 @@ export function renderHeader(ctx) {
           @click=${() => on.focusPerson(p.i)}>${avatar(p)}<span>${p.name}</span></button>`)}</div>` : nothing}
       <div class="seg">${views.map(([v, label]) => html`<button class=${view === v ? 'on' : ''}
           @click=${() => on.setView(v)}>${label}</button>`)}</div>
+      ${cfg.feedback ? html`<button class="btn icon" aria-label="Send feedback" title="Report a problem or suggest an idea"
+          @click=${on.openFeedback}>${ICON.feedback}</button>` : nothing}
       <button class="btn primary" @click=${() => on.add()}>${ICON.plus}Add event</button>
     </div>
   </div>`;

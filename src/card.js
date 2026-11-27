@@ -9,7 +9,7 @@ import { html, LitElement, nothing } from 'lit';
 import { VERSION } from './version.js';
 import { normalizeConfig } from './config.js';
 import {
-  addDays, monthsCovering, sod, stepAnchor, viewRange, ymd,
+  addDays, monthsCovering, periodLabel, sod, stepAnchor, viewRange, ymd,
 } from './dates.js';
 import { forecastMap } from './forecast.js';
 import { slotsFor } from './layout.js';
@@ -33,6 +33,7 @@ import { renderDaySheet } from './dialogs/day-sheet.js';
 import { renderEventDetails } from './dialogs/event-details.js';
 import './dialogs/add-event.js';
 import './dialogs/month-picker.js';
+import './dialogs/feedback-form.js';
 
 const FEATURE_CREATE = 1;
 const FEATURE_DELETE = 2;
@@ -353,6 +354,24 @@ class FamilyWallCalendar extends LitElement {
     this._showToast(original ? `Saved “${data.summary}”` : `Added “${data.summary}” for ${this._cfg.chores[li].name}`);
   }
 
+  /** What was on screen when feedback was sent (the form closes over the view, so it's still current). */
+  _feedbackContext() {
+    const screen = this._view === 'chores' ? 'chores view' : `${this._view} view, ${periodLabel(this._view, this._anchor, this._cfg.first_day)}`;
+    return {
+      screen: this._person != null ? `${screen}, showing only ${this._cfg.people[this._person].name}` : screen,
+      version: VERSION,
+      display: `${window.innerWidth}×${window.innerHeight}`,
+      now: new Date(),
+    };
+  }
+
+  async _saveFeedback(r, from) {
+    await this._hass.callService('todo', 'add_item', { item: r.item, description: r.description }, { entity_id: this._cfg.feedback.todo });
+    if (from) this._save('feedbackFrom', from);
+    this._modal = null;
+    this._showToast('Thanks! Your feedback is saved');
+  }
+
   /** Drag-and-drop between lists: add a copy to the new list, then remove the original. */
   async _moveChore(from, to, c) {
     const { add, complete } = movePayload(c);
@@ -496,7 +515,7 @@ class FamilyWallCalendar extends LitElement {
   }
 
   _addDialogDirty() {
-    const dlg = this.renderRoot.querySelector('gfc-add-event, gfc-chore-form, gfc-meal-form');
+    const dlg = this.renderRoot.querySelector('gfc-add-event, gfc-chore-form, gfc-meal-form, gfc-feedback-form');
     return !!(dlg && dlg.dirty);
   }
 
@@ -735,6 +754,7 @@ class FamilyWallCalendar extends LitElement {
         editChore: (li, c) => { this._modal = { type: 'chore', li, uid: c.uid }; },
         toggleChore: (li, c) => this._toggleChore(li, c),
         openMeal: (date, uid) => { this._modal = { type: 'meal', date, uid }; },
+        openFeedback: () => { this._modal = { type: 'feedback' }; },
         focusPerson: (i) => { this._person = this._person === i ? null : i; },
         holdStart: () => this._holdStart(),
         holdEnd: () => clearTimeout(this._holdTimer),
@@ -787,6 +807,10 @@ class FamilyWallCalendar extends LitElement {
       content = html`<gfc-chore-form .lists=${this._cfg.chores} .listIndex=${m.li} .chore=${chore} .firstDay=${this._cfg.first_day}
         .onSave=${(li, data) => this._saveChore(li, data, chore, m.li)} .onDelete=${() => this._deleteChore(m.li, chore)}
         .onClose=${() => { this._modal = null; }}></gfc-chore-form>`;
+    } else if (m.type === 'feedback') {
+      content = html`<gfc-feedback-form .from=${this._cfg.feedback.from} .lastFrom=${this._load('feedbackFrom', null)}
+        .context=${() => this._feedbackContext()} .onSave=${(r, from) => this._saveFeedback(r, from)}
+        .onClose=${() => { this._modal = null; }}></gfc-feedback-form>`;
     } else if (m.type === 'meal') {
       const items = this._choreItems[this._cfg.meals.todo] || [];
       const meal = m.uid ? (this._meals()?.byDate.get(m.date) || []).find((x) => x.uid === m.uid) : null;

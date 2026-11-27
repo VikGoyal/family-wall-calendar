@@ -78,6 +78,7 @@ export const ICON = {
   close: svg(stroke('M6 6l12 12M18 6L6 18')),
   clock: svg(`<circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.8"/>${stroke('M12 7.5V12l3 2', 1.8)}`),
   pin: svg(`${stroke('M12 21s-6.5-6.1-6.5-11a6.5 6.5 0 0 1 13 0c0 4.9-6.5 11-6.5 11z', 1.8)}<circle cx="12" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.8"/>`),
+  feedback: svg(stroke('M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8.5a1.5 1.5 0 0 1-1.5 1.5h-7.5L7 20.5V17H5a1.5 1.5 0 0 1-1.5-1.5V7A1.5 1.5 0 0 1 5 5.5zM8 10h8M8 13.2h5', 1.8)),
   note: svg(stroke('M5 6h14M5 11h14M5 16h9', 1.8)),
   repeat: svg(stroke('M5 10a6 6 0 0 1 10.5-4M19 14a6 6 0 0 1-10.5 4M15 3v3.5h-3.5M9 21v-3.5h3.5', 1.8)),
   warn: svg(`${stroke('M12 3.5l9.5 16.5h-19z', 1.8)}${stroke('M12 10v4.5M12 17.4v.1', 2)}`),
